@@ -43,7 +43,9 @@ try { new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); pro
 catch { probe.wasm = "blocked"; }
 try { eval("1"); probe.eval = "allowed"; }
 catch { probe.eval = "blocked"; }
-fetch("/blocked-fetch").then(() => probe.network = "allowed", () => probe.network = "blocked").finally(showResults);
+fetch("/blocked-fetch", { mode: "no-cors" })
+  .then(() => probe.network = "allowed", () => probe.network = "blocked")
+  .finally(showResults);
 const workerUrl = URL.createObjectURL(new Blob([`
   onmessage = async event => {
     const url = URL.createObjectURL(new Blob(["blob"]));

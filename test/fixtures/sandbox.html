@@ -2,18 +2,68 @@
 <meta charset="utf-8">
 <title>Sandbox probe</title>
 <pre id="result">Running</pre>
+<span style="cursor: none">Hover to hide cursor</span>
+<button id="lock">Lock pointer</button>
+<output id="pointer">Unlocked</output>
+<button id="landscape">Lock landscape</button>
+<output id="orientation"></output>
 <form action="/blocked-form" method="post"><button>Submit</button></form>
 <script>
+const lock = document.querySelector("#lock");
+const pointer = document.querySelector("#pointer");
+lock.onclick = async () => {
+  try { await lock.requestPointerLock(); }
+  catch (error) { pointer.textContent = error.name; }
+};
+document.addEventListener("pointerlockchange", () => {
+  pointer.textContent = document.pointerLockElement === lock ? "Locked (Esc to release)" : "Unlocked";
+});
+document.addEventListener("pointerlockerror", () => { pointer.textContent = "Lock failed"; });
+
+document.querySelector("#landscape").onclick = async () => {
+  const status = document.querySelector("#orientation");
+  try {
+    await document.documentElement.requestFullscreen();
+    await screen.orientation.lock("landscape");
+    status.textContent = "Landscape locked";
+  } catch (error) { status.textContent = error.message; }
+};
+
 const probe = { inlineScript: true, violations: [] };
+function showResults() {
+  document.querySelector("#result").textContent = JSON.stringify(probe, null, 2);
+}
 document.addEventListener("securitypolicyviolation", event => {
   probe.violations.push(event.effectiveDirective);
+  showResults();
 });
 try { localStorage.setItem("probe", "x"); probe.storage = "allowed"; }
 catch { probe.storage = "blocked"; }
-fetch("/blocked-fetch").then(() => probe.fetch = "allowed", () => probe.fetch = "blocked");
+try { new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); probe.wasm = "allowed"; }
+catch { probe.wasm = "blocked"; }
+try { eval("1"); probe.eval = "allowed"; }
+catch { probe.eval = "blocked"; }
+fetch("/blocked-fetch").then(() => probe.network = "allowed", () => probe.network = "blocked").finally(showResults);
+const workerUrl = URL.createObjectURL(new Blob([`
+  onmessage = async event => {
+    const url = URL.createObjectURL(new Blob(["blob"]));
+    const data = await (await fetch("data:text/plain,data")).text();
+    const blob = await (await fetch(url)).text();
+    const network = await fetch(event.data, { mode: "no-cors" }).then(() => "allowed", () => "blocked");
+    postMessage({ data, blob, network });
+  };
+`], { type: "text/javascript" }));
+const worker = new Worker(workerUrl);
+worker.postMessage(new URL("/blocked-worker-fetch", location.href).href);
+worker.onmessage = event => {
+  probe.worker = event.data;
+  worker.terminate();
+  URL.revokeObjectURL(workerUrl);
+  showResults();
+};
 const frame = document.createElement("iframe");
 frame.src = "/blocked-frame";
 document.body.append(frame);
 document.querySelector("form").requestSubmit();
-setTimeout(() => document.querySelector("#result").textContent = JSON.stringify(probe), 500);
+showResults();
 </script>

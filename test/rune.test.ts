@@ -197,15 +197,23 @@ describe("Rune", () => {
     expect(response.headers.get("etag")).toBe(upload.etag);
   });
 
-  it("sets the isolation policy for interactive HTML", async () => {
+  it("allows self-contained games while keeping network access and JS eval blocked", async () => {
     const upload = await create("page.html", "<script>document.body.textContent='ok'</script>", "text/html");
     const response = await worker.fetch(upload.url);
     const policy = response.headers.get("content-security-policy");
 
-    expect(policy?.split("; ").find(directive => directive.startsWith("sandbox")))
-      .toBe("sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox");
-    expect(policy).toContain("connect-src 'none'");
-    expect(policy).not.toContain("allow-same-origin");
+    expect(policy?.split("; ")).toEqual(expect.arrayContaining([
+      "default-src 'none'",
+      "connect-src data: blob:",
+      "font-src data: blob:",
+      "form-action 'none'",
+      "script-src 'unsafe-inline' 'wasm-unsafe-eval'",
+      "style-src 'unsafe-inline' data: blob:",
+      "worker-src blob:",
+      "sandbox allow-scripts allow-pointer-lock allow-orientation-lock allow-popups allow-popups-to-escape-sandbox",
+    ]));
+    const raw = await worker.fetch(new URL("/raw", upload.url));
+    expect(raw.headers.get("content-security-policy")?.split("; ")).toContain("sandbox");
     const revalidated = await worker.fetch(upload.url, { headers: { "if-none-match": response.headers.get("etag")! } });
     expect(revalidated.status).toBe(304);
     expect(revalidated.headers.get("content-security-policy")).toBe(policy);
@@ -220,16 +228,14 @@ describe("Rune", () => {
     const enabled = await worker.fetch(enabledUrl, { headers: { "if-none-match": normal.headers.get("etag")! } });
     const policy = enabled.headers.get("content-security-policy");
 
-    expect(normal.headers.get("content-security-policy")).toContain("frame-src 'none'");
-    expect(normal.headers.get("content-security-policy")).not.toContain("allow-same-origin");
+    const defaultPolicy = normal.headers.get("content-security-policy");
+    expect(defaultPolicy).toContain("frame-src 'none'");
+    expect(defaultPolicy).not.toContain("allow-same-origin");
     expect(enabled.status).toBe(200);
     expect(enabled.headers.get("etag")).not.toBe(normal.headers.get("etag"));
-    expect(policy).toContain("frame-src 'self' data: blob:");
-    expect(policy).toContain("sandbox allow-scripts allow-same-origin");
-    expect(policy).toContain("connect-src 'none'");
-    expect(policy).toContain("form-action 'none'");
-    expect(policy).not.toContain("allow-top-navigation");
-    expect(policy).not.toContain("allow-downloads");
+    expect(policy).toBe(defaultPolicy
+      ?.replace("frame-src 'none'", "frame-src 'self' data: blob:")
+      .replace("sandbox allow-scripts", "sandbox allow-scripts allow-same-origin"));
     const revalidated = await worker.fetch(enabledUrl, { headers: { "if-none-match": enabled.headers.get("etag")! } });
     expect(revalidated.status).toBe(304);
     expect(revalidated.headers.get("content-security-policy")).toBe(policy);

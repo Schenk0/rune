@@ -6,11 +6,27 @@ const IMAGES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "i
 const MEDIA = new Set(["audio/aac", "audio/flac", "audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav", "video/mp4", "video/quicktime", "video/webm"]);
 const PREVIEW_BYTES = 4096;
 const VIEW_POLICY = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; object-src 'none'";
-const HTML_POLICY = "default-src 'none'; base-uri 'none'; connect-src 'none'; font-src data:; form-action 'none'; frame-src 'none'; img-src data: blob:; media-src data: blob:; object-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox";
-// Per-publication origins isolate opt-in frame demos while allowing parent/srcdoc DOM access.
-const IFRAME_HTML_POLICY = HTML_POLICY
-  .replace("frame-src 'none'", "frame-src 'self' data: blob:")
-  .replace("sandbox allow-scripts", "sandbox allow-scripts allow-same-origin");
+const HTML_POLICY = htmlPolicy(false);
+const IFRAME_HTML_POLICY = htmlPolicy(true);
+
+function htmlPolicy(iframes: boolean): string {
+  return [
+    "default-src 'none'",
+    "base-uri 'none'",
+    "connect-src data: blob:",
+    "font-src data: blob:",
+    "form-action 'none'",
+    iframes ? "frame-src 'self' data: blob:" : "frame-src 'none'",
+    "img-src data: blob:",
+    "media-src data: blob:",
+    "object-src 'none'",
+    "script-src 'unsafe-inline' 'wasm-unsafe-eval'",
+    "style-src 'unsafe-inline' data: blob:",
+    // Blob workers inherit this policy, including the network restrictions.
+    "worker-src blob:",
+    `sandbox allow-scripts${iframes ? " allow-same-origin" : ""} allow-pointer-lock allow-orientation-lock allow-popups allow-popups-to-escape-sandbox`,
+  ].join("; ");
+}
 
 /** Public representation and asset requests share metadata, conditions and range handling. */
 export async function serveFile(request: Request, bucket: R2Bucket, key: string, ctx?: Pick<ExecutionContext, "waitUntil">): Promise<Response> {

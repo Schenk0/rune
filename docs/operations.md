@@ -26,6 +26,8 @@ Cloudflare client-integrity checks can reject Python urllib's default User-Agent
 
 ## HTML isolation
 
-For a local browser sandbox check, publish `test/fixtures/sandbox.html` to your local instance. Inline scripts should run; fetch and storage should report blocked. Remote frames and form submission should be rejected.
+For a local browser sandbox check, publish `test/fixtures/sandbox.html` to your local instance. Check both the ordinary URL and `?iframes=1`. Inline scripts and WebAssembly should run. The Worker should return `data` and `blob` from embedded assets. Both network checks and JavaScript `eval()` should report blocked. Form submission should fail. Storage and the local frame should be blocked only on the ordinary URL.
+
+On desktop, hover over “Hover to hide cursor” and move away to check CSS hiding. Click “Lock pointer” to capture the mouse. Press Esc to release it and verify the status returns to “Unlocked”. On a supported mobile browser, tap “Lock landscape” to enter fullscreen and request landscape orientation.
 
 `?iframes=1` opts HTML viewers into same-publication, srcdoc, data, and blob frames with parent/child DOM access. It also enables publication-origin storage. External frames, fetches, forms, and sandbox downloads remain restricted. Raw responses and non-HTML viewers keep their original policies. The iframe mode uses a separate viewer ETag. These checks supplement header tests; they are not a browser security audit.
